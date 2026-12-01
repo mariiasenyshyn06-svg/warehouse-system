@@ -10,6 +10,10 @@ def register_error_handlers(app):
     def handle_app_error(error):
         return jsonify({"error": error.message}), error.status
 
+    @app.errorhandler(403)
+    def handle_forbidden(error):
+        return jsonify({"error": "Недостатньо прав для цієї сторінки"}), 403
+
     @app.errorhandler(404)
     def handle_not_found(error):
         return jsonify({"error": "Ресурс не знайдено"}), 404

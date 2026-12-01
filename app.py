@@ -10,11 +10,15 @@ def create_app(config_class=Config):
     """Створює та налаштовує Flask-застосунок."""
     app = Flask(__name__)
     app.config.from_object(config_class)
+    app.json.ensure_ascii = False   # українські літери в JSON без \u-кодів
 
     os.makedirs(os.path.join(app.root_path, "instance"), exist_ok=True)
     db.init_app(app)
 
     import models  # noqa: F401  (щоб SQLAlchemy "побачив" усі таблиці)
+    from api import register_api
+
+    register_api(app)
 
     with app.app_context():
         db.create_all()

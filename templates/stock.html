@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Залишки{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Залишки на складі</h1>
+<div class="row g-2 mb-3">
+  <div class="col-md-5"><input class="form-control" id="q" placeholder="Пошук за назвою або артикулом"></div>
+  <div class="col-md-4"><select class="form-select" id="supplier"><option value="">Усі постачальники</option></select></div>
+  <div class="col-md-3 d-flex align-items-center">
+    <div class="form-check"><input class="form-check-input" type="checkbox" id="low">
+      <label class="form-check-label" for="low">Лише малий запас</label></div>
+  </div>
+</div>
+<table class="table table-hover align-middle">
+  <thead><tr><th>Артикул</th><th>Назва</th><th>Постачальник</th><th class="text-end">Залишок</th>
+    <th class="text-end">Мінімум</th><th class="text-end">Ціна</th><th class="text-end">Вартість</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+{% endblock %}
+{% block scripts %}
+<script>
+async function load() {
+  const params = new URLSearchParams({
+    q: document.getElementById("q").value,
+    supplier_id: document.getElementById("supplier").value,
+    low_stock: document.getElementById("low").checked ? "1" : "",
+  });
+  const products = await api("GET", "/api/products?" + params);
+  document.getElementById("rows").innerHTML = products.map(p => `
+    <tr class="${p.low_stock ? "table-danger" : ""}">
+      <td><code>${esc(p.sku)}</code></td><td>${esc(p.name)}</td><td>${esc(p.supplier)}</td>
+      <td class="text-end fw-semibold">${p.quantity}${p.low_stock ? ' <span class="badge bg-danger">мало</span>' : ""}</td>
+      <td class="text-end">${p.min_quantity}</td><td class="text-end">${money(p.price)}</td>
+      <td class="text-end">${money(p.quantity * p.price)}</td></tr>`).join("")
+    || `<tr><td colspan="7" class="text-muted">Нічого не знайдено</td></tr>`;
+}
+(async () => {
+  const suppliers = await api("GET", "/api/suppliers");
+  document.getElementById("supplier").innerHTML += suppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
+  ["q", "supplier", "low"].forEach(id => document.getElementById(id).addEventListener("input", () => load().catch(showError)));
+  await load();
+})().catch(showError);
+</script>
+{% endblock %}

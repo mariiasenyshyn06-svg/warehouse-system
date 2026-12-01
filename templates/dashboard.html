@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Головна{% endblock %}
+{% block content %}
+<h1 class="h3 mb-4">Вітаємо, {{ g.user.username }}!</h1>
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card stat"><div class="card-body">
+    <div class="text-muted">Позицій товарів</div><div class="fs-2 fw-semibold" id="s-products">…</div>
+  </div></div></div>
+  <div class="col-md-4"><div class="card stat"><div class="card-body">
+    <div class="text-muted">Вартість залишків (за продажною ціною)</div><div class="fs-2 fw-semibold" id="s-value">…</div>
+  </div></div></div>
+  <div class="col-md-4"><div class="card stat border-danger"><div class="card-body">
+    <div class="text-muted">Товарів з малим запасом</div><div class="fs-2 fw-semibold text-danger" id="s-low">…</div>
+  </div></div></div>
+</div>
+<div class="row g-4">
+  <div class="col-lg-6">
+    <h2 class="h5">⚠️ Мінімальний запас</h2>
+    <table class="table table-sm"><thead><tr><th>Товар</th><th class="text-end">Залишок</th><th class="text-end">Мінімум</th></tr></thead>
+      <tbody id="low-list"></tbody></table>
+  </div>
+  <div class="col-lg-6">
+    <h2 class="h5">🧾 Останні документи</h2>
+    <table class="table table-sm"><thead><tr><th>Номер</th><th>Тип</th><th>Дата</th><th class="text-end">Сума</th></tr></thead>
+      <tbody id="doc-list"></tbody></table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  const products = await api("GET", "/api/products");
+  const low = products.filter(p => p.low_stock);
+  document.getElementById("s-products").textContent = products.length;
+  document.getElementById("s-value").textContent = money(products.reduce((s, p) => s + p.quantity * p.price, 0));
+  document.getElementById("s-low").textContent = low.length;
+  document.getElementById("low-list").innerHTML = low.map(p =>
+    `<tr><td>${esc(p.name)}</td><td class="text-end text-danger fw-semibold">${p.quantity}</td><td class="text-end">${p.min_quantity}</td></tr>`
+  ).join("") || `<tr><td colspan="3" class="text-muted">Усіх товарів достатньо 👍</td></tr>`;
+  const docs = (await api("GET", "/api/documents")).slice(0, 6);
+  document.getElementById("doc-list").innerHTML = docs.map(d =>
+    `<tr><td><a href="/documents/${d.id}">${esc(d.number)}</a></td><td>${esc(d.title)}</td><td>${d.date}</td><td class="text-end">${money(d.total)}</td></tr>`
+  ).join("");
+})().catch(showError);
+</script>
+{% endblock %}

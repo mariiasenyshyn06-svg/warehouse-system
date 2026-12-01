@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Документи{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Журнал документів</h1>
+<div class="col-md-4 mb-3">
+  <select class="form-select" id="type">
+    <option value="">Усі типи документів</option>
+    {% for key, title in types.items() %}<option value="{{ key }}">{{ title }}</option>{% endfor %}
+  </select>
+</div>
+<table class="table table-hover align-middle">
+  <thead><tr><th>Номер</th><th>Тип</th><th>Дата</th><th>Постачальник / контрагент</th>
+    <th>Оформив</th><th class="text-end">Позицій</th><th class="text-end">Сума</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+{% endblock %}
+{% block scripts %}
+<script>
+async function load() {
+  const type = document.getElementById("type").value;
+  const docs = await api("GET", "/api/documents" + (type ? `?type=${type}` : ""));
+  document.getElementById("rows").innerHTML = docs.map(d => `
+    <tr><td><a href="/documents/${d.id}">${esc(d.number)}</a></td><td>${esc(d.title)}</td><td>${d.date}</td>
+      <td>${esc(d.supplier || d.counterparty || "—")}</td><td>${esc(d.user)}</td>
+      <td class="text-end">${d.items.length}</td><td class="text-end">${money(d.total)}</td></tr>`).join("")
+    || `<tr><td colspan="7" class="text-muted">Документів немає</td></tr>`;
+}
+document.getElementById("type").addEventListener("change", () => load().catch(showError));
+load().catch(showError);
+</script>
+{% endblock %}

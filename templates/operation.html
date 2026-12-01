@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ op_title }}{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">{{ {'incoming': 'Надходження товарів', 'outgoing': 'Відвантаження товарів', 'write_off': 'Списання товарів'}[op_type] }}</h1>
+<p class="text-muted mb-4">Буде сформовано документ: <strong>{{ op_title }}</strong></p>
+<form id="op-form" class="card card-body">
+  {% if op_type != 'write_off' %}
+  <div class="mb-3 col-md-6">
+    <label class="form-label">{{ 'Постачальник' if op_type == 'incoming' else 'Контрагент (одержувач)' }}</label>
+    <select class="form-select" id="partner" required></select>
+  </div>
+  {% endif %}
+  <table class="table align-middle">
+    <thead><tr><th style="width:50%">Товар</th><th>На складі</th><th>Кількість</th>
+      {% if op_type == 'incoming' %}<th>Ціна закупівлі, грн</th>{% endif %}<th></th></tr></thead>
+    <tbody id="items"></tbody>
+  </table>
+  <div class="d-flex justify-content-between">
+    <button type="button" class="btn btn-outline-secondary" id="add-row">+ Додати товар</button>
+    <button class="btn btn-primary">Провести операцію і сформувати документ</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+const OP_TYPE = "{{ op_type }}";
+let products = [];
+
+function addRow() {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
+    <td><select class="form-select product" required><option value="">— оберіть товар —</option>
+      ${products.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.sku)})</option>`).join("")}</select></td>
+    <td class="available text-muted">—</td>
+    <td><input class="form-control qty" type="number" min="1" value="1" required></td>
+    ${OP_TYPE === "incoming" ? '<td><input class="form-control price" type="number" min="0" step="0.01" required></td>' : ""}
+    <td><button type="button" class="btn btn-sm btn-outline-danger remove">✕</button></td>`;
+  tr.querySelector(".product").addEventListener("change", (e) => {
+    const p = products.find(x => x.id == e.target.value);
+    tr.querySelector(".available").textContent = p ? `${p.quantity} шт.` : "—";
+    if (p && tr.querySelector(".price")) tr.querySelector(".price").value = (p.price * 0.8).toFixed(2);
+  });
+  tr.querySelector(".remove").addEventListener("click", () => tr.remove());
+  document.getElementById("items").appendChild(tr);
+}
+
+(async () => {
+  products = await api("GET", "/api/products");
+  const partner = document.getElementById("partner");
+  if (partner) {
+    const url = OP_TYPE === "incoming" ? "/api/suppliers" : "/api/counterparties";
+    const list = await api("GET", url);
+    partner.innerHTML = `<option value="">— оберіть —</option>` +
+      list.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  }
+  addRow();
+})().catch(showError);
+
+document.getElementById("add-row").addEventListener("click", addRow);
+document.getElementById("op-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const items = [...document.querySelectorAll("#items tr")].map(tr => {
+    const item = { product_id: Number(tr.querySelector(".product").value),
+                   quantity: Number(tr.querySelector(".qty").value) };
+    const price = tr.querySelector(".price");
+    if (price) item.price = Number(price.value);
+    return item;
+  });
+  const partner = document.getElementById("partner");
+  try {
+    const doc = await api("POST", "/api/movements", {
+      type: OP_TYPE, partner_id: partner ? Number(partner.value) : null, items });
+    location.href = `/documents/${doc.id}?created=1`;
+  } catch (err) { showError(err); }
+});
+</script>
+{% endblock %}

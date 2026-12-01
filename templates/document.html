@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Документ{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3 no-print">
+  <a href="{{ url_for('web.documents') }}" class="btn btn-outline-secondary">← До журналу</a>
+  <button class="btn btn-primary" onclick="window.print()">🖨 Друкувати / зберегти PDF</button>
+</div>
+<div class="card card-body document-sheet" id="doc">Завантаження…</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async () => {
+  if (new URLSearchParams(location.search).get("created")) showSuccess("Операцію проведено, документ сформовано.");
+  const d = await api("GET", "/api/documents/{{ doc_id }}");
+  const partner = d.supplier ? `<p><strong>Постачальник:</strong> ${esc(d.supplier)}</p>`
+                : d.counterparty ? `<p><strong>Одержувач:</strong> ${esc(d.counterparty)}</p>` : "";
+  const reason = d.type === "write_off"
+    ? `<p><strong>Підстава:</strong> псування, пошкодження або втрата товару</p>` : "";
+  document.getElementById("doc").innerHTML = `
+    <div class="text-center mb-4">
+      <h2 class="h4 mb-1">${esc(d.title)} № ${esc(d.number)}</h2>
+      <div class="text-muted">від ${d.date}</div>
+    </div>
+    <p><strong>Склад:</strong> Склад канцтоварів та офісної техніки</p>
+    ${partner}${reason}
+    <table class="table table-bordered">
+      <thead><tr><th>№</th><th>Артикул</th><th>Найменування</th><th class="text-end">Кількість</th>
+        <th class="text-end">Ціна, грн</th><th class="text-end">Сума, грн</th></tr></thead>
+      <tbody>${d.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.sku)}</td><td>${esc(i.product)}</td>
+        <td class="text-end">${i.quantity}</td><td class="text-end">${money(i.price, false)}</td>
+        <td class="text-end">${money(i.amount, false)}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><th colspan="5" class="text-end">Разом:</th><th class="text-end">${money(d.total, false)}</th></tr></tfoot>
+    </table>
+    <div class="row mt-5">
+      <div class="col-6">Оформив: ${esc(d.user)} ____________</div>
+      <div class="col-6 text-end">${d.type === "write_off" ? "Затвердив" : (d.type === "incoming" ? "Здав" : "Прийняв")}: ____________</div>
+    </div>`;
+})().catch(showError);
+</script>
+{% endblock %}

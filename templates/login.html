@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Вхід{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+  <div class="col-md-5 col-lg-4">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-1 text-center">📦 Складський облік</h1>
+        <p class="text-muted text-center mb-4">Увійдіть, щоб продовжити</p>
+        <form id="login-form">
+          <div class="mb-3">
+            <label class="form-label" for="username">Логін</label>
+            <input class="form-control" id="username" required autofocus>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="password">Пароль</label>
+            <input class="form-control" id="password" type="password" required>
+          </div>
+          <button class="btn btn-primary w-100">Увійти</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("POST", "/api/auth/login", {
+      username: document.getElementById("username").value,
+      password: document.getElementById("password").value,
+    });
+    location.href = "/";
+  } catch (err) { showError(err); }
+});
+</script>
+{% endblock %}

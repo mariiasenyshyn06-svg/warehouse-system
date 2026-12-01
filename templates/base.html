@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Склад{% endblock %} · Система складського обліку</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body>
+{% if g.user %}
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark no-print">
+  <div class="container-fluid">
+    <a class="navbar-brand fw-semibold" href="{{ url_for('web.dashboard') }}">📦 Складський облік</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('web.dashboard') }}">Головна</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('web.stock') }}">Залишки</a></li>
+        {% if g.user.role in ('keeper', 'admin') %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">Операції</a>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="{{ url_for('web.operation', op_type='incoming') }}">Надходження</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('web.operation', op_type='outgoing') }}">Відвантаження</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('web.operation', op_type='write_off') }}">Списання</a></li>
+          </ul>
+        </li>
+        {% endif %}
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('web.documents') }}">Документи</a></li>
+        {% if g.user.role in ('manager', 'admin') %}
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('web.reports') }}">Звіти</a></li>
+        <li class="nav-item">
+          <a class="nav-link" href="{{ url_for('web.notifications') }}">Сповіщення
+            <span class="badge bg-danger d-none" id="notif-badge"></span></a>
+        </li>
+        {% endif %}
+        {% if g.user.role == 'admin' %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">Адміністрування</a>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="{{ url_for('web.admin', entity='products') }}">Товари</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('web.admin', entity='suppliers') }}">Постачальники</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('web.admin', entity='counterparties') }}">Контрагенти</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('web.admin', entity='users') }}">Користувачі</a></li>
+          </ul>
+        </li>
+        {% endif %}
+      </ul>
+      <span class="navbar-text me-3">👤 {{ g.user.username }}
+        <span class="badge bg-secondary">{{ {'admin': 'адміністратор', 'manager': 'менеджер', 'keeper': 'комірник'}[g.user.role] }}</span>
+      </span>
+      <a class="btn btn-outline-light btn-sm" href="{{ url_for('web.logout') }}">Вийти</a>
+    </div>
+  </div>
+</nav>
+{% endif %}
+
+<main class="container py-4">
+  <div id="alerts"></div>
+  {% block content %}{% endblock %}
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>window.CURRENT_ROLE = "{{ g.user.role if g.user else '' }}";</script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

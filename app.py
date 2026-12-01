@@ -20,16 +20,14 @@ def create_app(config_class=Config):
     import models  # noqa: F401  (щоб SQLAlchemy "побачив" усі таблиці)
     from api import register_api
     from patterns.observer import setup_observers
+    from web import web_bp
 
     register_api(app)
+    app.register_blueprint(web_bp)
     setup_observers()
 
     with app.app_context():
         db.create_all()
-
-    @app.route("/")
-    def index():
-        return "Система складського обліку працює!"
 
     @app.route("/api/health")
     def health():

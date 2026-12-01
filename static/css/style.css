@@ -1,0 +1,12 @@
+body { background: #f5f6f8; }
+.card { border-radius: 10px; }
+.stat .card-body { padding: 1.1rem 1.25rem; }
+.table { background: #fff; }
+.document-sheet { max-width: 900px; margin: 0 auto; padding: 2.5rem !important; }
+
+@media print {
+  .no-print, nav { display: none !important; }
+  body { background: #fff; }
+  main { padding: 0 !important; }
+  .card { border: none !important; box-shadow: none !important; }
+}

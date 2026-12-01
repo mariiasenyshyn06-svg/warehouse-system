@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, request
 from api.decorators import login_required, role_required
 
 
-def crud_blueprint(name, url_prefix, service):
+def crud_blueprint(name, url_prefix, service, read_role=None):
     """Створює стандартний набір REST-ендпоінтів для довідника.
 
     GET    /api/<ресурс>        — список (будь-який користувач)
@@ -13,14 +13,16 @@ def crud_blueprint(name, url_prefix, service):
     DELETE /api/<ресурс>/<id>   — видалити (лише адміністратор)
     """
     bp = Blueprint(name, __name__, url_prefix=url_prefix)
+    # хто може переглядати: будь-хто після входу або лише вказана роль
+    can_read = role_required(read_role) if read_role else login_required
 
     @bp.get("")
-    @login_required
+    @can_read
     def list_items():
         return jsonify([item.to_dict() for item in service.get_all(request.args)])
 
     @bp.get("/<int:item_id>")
-    @login_required
+    @can_read
     def get_item(item_id):
         return jsonify(service.get(item_id).to_dict())
 

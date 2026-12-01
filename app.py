@@ -1,3 +1,4 @@
+import logging
 import os
 
 from flask import Flask, jsonify
@@ -11,14 +12,17 @@ def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
     app.json.ensure_ascii = False   # українські літери в JSON без \u-кодів
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
 
     os.makedirs(os.path.join(app.root_path, "instance"), exist_ok=True)
     db.init_app(app)
 
     import models  # noqa: F401  (щоб SQLAlchemy "побачив" усі таблиці)
     from api import register_api
+    from patterns.observer import setup_observers
 
     register_api(app)
+    setup_observers()
 
     with app.app_context():
         db.create_all()

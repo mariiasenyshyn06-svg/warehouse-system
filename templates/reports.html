@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Звіти{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Звіти</h1>
+<ul class="nav nav-tabs mb-3 no-print">
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#t-stock">Стан складу на дату</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-moves">Динаміка руху товарів</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-value">Фінансова оцінка залишків</button></li>
+</ul>
+<div class="tab-content">
+  <div class="tab-pane fade show active" id="t-stock">
+    <div class="d-flex gap-2 mb-3 no-print">
+      <input type="date" class="form-control w-auto" id="stock-date">
+      <button class="btn btn-primary" id="stock-btn">Сформувати</button>
+      <button class="btn btn-outline-secondary" onclick="window.print()">🖨 Друк</button>
+    </div>
+    <div id="stock-summary" class="row g-3 mb-3"></div>
+    <table class="table table-sm table-hover"><thead><tr><th>Артикул</th><th>Назва</th><th>Постачальник</th>
+      <th class="text-end">Залишок</th><th class="text-end">Ціна</th><th class="text-end">Вартість</th></tr></thead>
+      <tbody id="stock-rows"></tbody></table>
+  </div>
+  <div class="tab-pane fade" id="t-moves">
+    <div class="d-flex gap-2 mb-3 no-print">
+      <input type="date" class="form-control w-auto" id="moves-from">
+      <input type="date" class="form-control w-auto" id="moves-to">
+      <button class="btn btn-primary" id="moves-btn">Сформувати</button>
+    </div>
+    <div id="moves-summary" class="row g-3 mb-3"></div>
+    <canvas id="moves-chart" height="110" class="mb-4"></canvas>
+    <table class="table table-sm"><thead><tr><th>Дата</th><th class="text-end">Надійшло</th>
+      <th class="text-end">Відвантажено</th><th class="text-end">Списано</th></tr></thead>
+      <tbody id="moves-rows"></tbody></table>
+  </div>
+  <div class="tab-pane fade" id="t-value">
+    <div class="mb-3 no-print"><button class="btn btn-primary" id="value-btn">Оновити</button></div>
+    <div id="value-summary" class="row g-3 mb-3"></div>
+    <div class="row">
+      <div class="col-lg-8">
+        <table class="table table-sm table-hover"><thead><tr><th>Назва</th><th class="text-end">Залишок</th>
+          <th class="text-end">Собівартість од.</th><th class="text-end">Ціна продажу</th>
+          <th class="text-end">Вартість (закуп.)</th><th class="text-end">Вартість (продаж)</th></tr></thead>
+          <tbody id="value-rows"></tbody></table>
+      </div>
+      <div class="col-lg-4">
+        <h2 class="h6">Вартість залишків за постачальниками</h2>
+        <table class="table table-sm"><tbody id="value-suppliers"></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const today = new Date().toISOString().slice(0, 10);
+const monthAgo = new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10);
+document.getElementById("stock-date").value = today;
+document.getElementById("moves-from").value = monthAgo;
+document.getElementById("moves-to").value = today;
+const card = (label, value, cls = "") =>
+  `<div class="col-md-3"><div class="card"><div class="card-body py-2"><div class="small text-muted">${label}</div>
+   <div class="fs-5 fw-semibold ${cls}">${value}</div></div></div></div>`;
+
+async function loadStock() {
+  const r = await api("GET", "/api/reports/stock?date=" + document.getElementById("stock-date").value);
+  document.getElementById("stock-summary").innerHTML = card("Позицій", r.summary.positions) +
+    card("Одиниць товару", r.summary.total_quantity) + card("Загальна вартість", money(r.summary.total_value)) +
+    card("З малим запасом", r.summary.low_stock, "text-danger");
+  document.getElementById("stock-rows").innerHTML = r.rows.map(x => `
+    <tr class="${x.low_stock ? "table-danger" : ""}"><td><code>${esc(x.sku)}</code></td><td>${esc(x.name)}</td><td>${esc(x.supplier)}</td>
+    <td class="text-end">${x.quantity}</td><td class="text-end">${money(x.price)}</td><td class="text-end">${money(x.value)}</td></tr>`).join("");
+}
+
+let chart;
+async function loadMoves() {
+  const r = await api("GET", `/api/reports/movements?from=${document.getElementById("moves-from").value}&to=${document.getElementById("moves-to").value}`);
+  document.getElementById("moves-summary").innerHTML = card("Надійшло, шт.", r.summary.incoming, "text-success") +
+    card("Відвантажено, шт.", r.summary.outgoing, "text-primary") + card("Списано, шт.", r.summary.write_off, "text-danger");
+  document.getElementById("moves-rows").innerHTML = r.rows.filter(x => x.incoming || x.outgoing || x.write_off).map(x =>
+    `<tr><td>${x.date}</td><td class="text-end">${x.incoming}</td><td class="text-end">${x.outgoing}</td><td class="text-end">${x.write_off}</td></tr>`).join("");
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById("moves-chart"), {
+    type: "bar",
+    data: { labels: r.rows.map(x => x.date.slice(0, 5)), datasets: [
+      { label: "Надійшло", data: r.rows.map(x => x.incoming), backgroundColor: "#198754" },
+      { label: "Відвантажено", data: r.rows.map(x => x.outgoing), backgroundColor: "#0d6efd" },
+      { label: "Списано", data: r.rows.map(x => x.write_off), backgroundColor: "#dc3545" } ] },
+    options: { plugins: { legend: { position: "bottom" } }, scales: { y: { beginAtZero: true, title: { display: true, text: "шт." } } } },
+  });
+}
+
+async function loadValue() {
+  const r = await api("GET", "/api/reports/valuation");
+  document.getElementById("value-summary").innerHTML = card("За закупівельною ціною", money(r.summary.cost_value)) +
+    card("За ціною продажу", money(r.summary.sale_value)) + card("Потенційна націнка", money(r.summary.margin), "text-success");
+  document.getElementById("value-rows").innerHTML = r.rows.map(x => `<tr><td>${esc(x.name)}</td><td class="text-end">${x.quantity}</td>
+    <td class="text-end">${money(x.cost_price)}</td><td class="text-end">${money(x.sale_price)}</td>
+    <td class="text-end">${money(x.cost_value)}</td><td class="text-end">${money(x.sale_value)}</td></tr>`).join("");
+  document.getElementById("value-suppliers").innerHTML = r.summary.by_supplier.map(s =>
+    `<tr><td>${esc(s.supplier)}</td><td class="text-end">${money(s.cost_value)}</td></tr>`).join("");
+}
+
+document.getElementById("stock-btn").addEventListener("click", () => loadStock().catch(showError));
+document.getElementById("moves-btn").addEventListener("click", () => loadMoves().catch(showError));
+document.getElementById("value-btn").addEventListener("click", () => loadValue().catch(showError));
+Promise.all([loadStock(), loadMoves(), loadValue()]).catch(showError);
+</script>
+{% endblock %}

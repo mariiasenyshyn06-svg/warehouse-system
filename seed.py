@@ -4,9 +4,13 @@
 Скрипт видаляє всі дані й створює базу заново.
 """
 
+import random
+from datetime import datetime, timedelta
+
 from app import create_app
 from database import db
-from models import Counterparty, Product, Supplier, User
+from models import Counterparty, Document, Notification, Product, Supplier, User
+from services.warehouse_service import WarehouseService
 
 SUPPLIERS = [
     ("ТОВ «Офіс-Постач»", "+380 44 123 45 67", "sales@office-postach.ua", "м. Київ, вул. Січових Стрільців, 21"),
@@ -81,9 +85,61 @@ def seed():
     db.session.commit()
 
 
+def seed_history(days=30):
+    """Історія операцій за останній місяць — через справжній WarehouseService,
+    тобто з документами, журналом руху і сповіщеннями (працюють усі шаблони)."""
+    service = WarehouseService()
+    rnd = random.Random(42)            # однакові «випадкові» дані при кожному запуску
+    keeper = User.query.filter_by(username="keeper").first()
+    products = Product.query.order_by(Product.id).all()
+    counterparties = Counterparty.query.order_by(Counterparty.id).all()
+    start = datetime.now().replace(hour=9, minute=0, second=0, microsecond=0) - timedelta(days=days)
+
+    # 1. Початкове завезення товарів від кожного постачальника
+    for supplier in Supplier.query.order_by(Supplier.id).all():
+        items = [{"product_id": p.id, "quantity": p.min_quantity * rnd.randint(4, 8),
+                  "price": round(p.price * 0.8, 2)}          # закупівельна ціна
+                 for p in products if p.supplier_id == supplier.id]
+        service.process_operation("incoming", items, keeper, supplier.id,
+                                  date=start + timedelta(hours=rnd.randint(0, 30)))
+
+    # 2. Відвантаження клієнтам і списання протягом місяця
+    for day in range(3, days, 2):
+        date = start + timedelta(days=day, hours=rnd.randint(1, 8))
+        items = [{"product_id": p.id, "quantity": max(1, p.quantity // rnd.randint(5, 9))}
+                 for p in rnd.sample(products, 4) if p.quantity > p.min_quantity]
+        if items:
+            service.process_operation("outgoing", items, keeper,
+                                      rnd.choice(counterparties).id, date=date)
+        if day % 7 == 3:
+            product = rnd.choice([p for p in products if p.quantity > 0])
+            service.process_operation("write_off", [{"product_id": product.id, "quantity": 1}],
+                                      keeper, date=date + timedelta(hours=1))
+
+    # 3. Повторне завезення паперу посеред місяця
+    paper = [p for p in products if p.sku.startswith("PAP")]
+    service.process_operation("incoming",
+                              [{"product_id": p.id, "quantity": p.min_quantity * 3,
+                                "price": round(p.price * 0.8, 2)} for p in paper],
+                              keeper, paper[0].supplier_id,
+                              date=start + timedelta(days=days // 2, hours=2))
+
+    # 4. Кілька великих замовлень учора — щоб для демонстрації були товари з малим запасом
+    for sku in ("KRT-HP-85A", "RUC-GEL-BK", "STP-24-6"):
+        product = Product.query.filter_by(sku=sku).first()
+        quantity = product.quantity - product.min_quantity
+        if quantity > 0:
+            service.process_operation("outgoing", [{"product_id": product.id, "quantity": quantity}],
+                                      keeper, counterparties[0].id,
+                                      date=datetime.now() - timedelta(days=1))
+
+
 if __name__ == "__main__":
     app = create_app()
     with app.app_context():
         seed()
+        seed_history()
         print(f"Готово: {len(SUPPLIERS)} постачальників, {len(COUNTERPARTIES)} контрагентів, "
               f"{len(PRODUCTS)} товарів, {len(USERS)} користувачі.")
+        print(f"Історія: {Document.query.count()} документів, "
+              f"{Notification.query.count()} сповіщень про мінімальний запас.")

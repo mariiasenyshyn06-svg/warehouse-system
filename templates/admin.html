@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}{{ entity_title }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Адміністрування: {{ entity_title }}</h1>
+  <button class="btn btn-success" id="add-btn">+ Додати</button>
+</div>
+<table class="table table-hover align-middle">
+  <thead><tr id="head"></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<div class="modal fade" id="edit-modal" tabindex="-1">
+  <div class="modal-dialog"><form class="modal-content" id="edit-form">
+    <div class="modal-header"><h5 class="modal-title" id="modal-title"></h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body" id="fields"></div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Скасувати</button>
+      <button class="btn btn-primary">Зберегти</button></div>
+  </form></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const ENTITY = "{{ entity }}";
+const ROLES = { keeper: "комірник", manager: "менеджер", admin: "адміністратор" };
+const KINDS = { client: "клієнт", partner: "партнер" };
+// Опис колонок і полів форми для кожного довідника
+const CONFIG = {
+  products: {
+    columns: [["sku", "Артикул"], ["name", "Назва"], ["supplier", "Постачальник"], ["price", "Ціна", money],
+              ["min_quantity", "Мін. запас"], ["quantity", "Залишок"]],
+    fields: [["name", "Назва", "text"], ["sku", "Артикул", "text"], ["price", "Ціна продажу, грн", "number"],
+             ["min_quantity", "Мінімальний запас (для сповіщень)", "number"], ["supplier_id", "Постачальник", "supplier"]],
+  },
+  suppliers: {
+    columns: [["name", "Назва"], ["phone", "Телефон"], ["email", "Email"], ["address", "Адреса"]],
+    fields: [["name", "Назва", "text"], ["phone", "Телефон", "text"], ["email", "Email", "email"], ["address", "Адреса", "text"]],
+  },
+  counterparties: {
+    columns: [["name", "Назва"], ["kind", "Тип", v => KINDS[v] || v], ["phone", "Телефон"], ["email", "Email"]],
+    fields: [["name", "Назва", "text"], ["kind", "Тип", "kind"], ["phone", "Телефон", "text"], ["email", "Email", "email"]],
+  },
+  users: {
+    columns: [["username", "Логін"], ["role", "Роль", v => ROLES[v] || v]],
+    fields: [["username", "Логін", "text"], ["role", "Роль", "role"],
+             ["password", "Пароль (мін. 6 символів; порожньо = не змінювати)", "password"]],
+  },
+}[ENTITY];
+
+const modal = new bootstrap.Modal(document.getElementById("edit-modal"));
+let items = [], suppliers = [], editingId = null;
+
+function options(map, value) {
+  return Object.entries(map).map(([k, v]) => `<option value="${k}" ${k == value ? "selected" : ""}>${esc(v)}</option>`).join("");
+}
+
+function fieldHtml([name, label, type], item) {
+  const value = item[name] ?? "";
+  let input;
+  if (type === "supplier") input = `<select class="form-select" name="${name}">${options(Object.fromEntries(suppliers.map(s => [s.id, s.name])), value)}</select>`;
+  else if (type === "role") input = `<select class="form-select" name="${name}">${options(ROLES, value || "keeper")}</select>`;
+  else if (type === "kind") input = `<select class="form-select" name="${name}">${options(KINDS, value || "client")}</select>`;
+  else input = `<input class="form-control" name="${name}" type="${type}" ${type === "number" ? 'step="any" min="0"' : ""}
+                 value="${type === "password" ? "" : esc(String(value))}">`;
+  return `<div class="mb-3"><label class="form-label">${label}</label>${input}</div>`;
+}
+
+function openForm(item) {
+  editingId = item ? item.id : null;
+  document.getElementById("modal-title").textContent = item ? "Редагування" : "Новий запис";
+  document.getElementById("fields").innerHTML = CONFIG.fields.map(f => fieldHtml(f, item || {})).join("");
+  modal.show();
+}
+
+async function load() {
+  items = await api("GET", `/api/${ENTITY}`);
+  document.getElementById("head").innerHTML = CONFIG.columns.map(c => `<th>${c[1]}</th>`).join("") + "<th></th>";
+  document.getElementById("rows").innerHTML = items.map(item => `<tr>
+    ${CONFIG.columns.map(([key, , fmt]) => `<td>${fmt ? fmt(item[key]) : esc(String(item[key] ?? ""))}</td>`).join("")}
+    <td class="text-end text-nowrap"><button class="btn btn-sm btn-outline-primary" data-edit="${item.id}">Змінити</button>
+      <button class="btn btn-sm btn-outline-danger" data-del="${item.id}">Видалити</button></td></tr>`).join("");
+  document.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click",
+    () => openForm(items.find(i => i.id == b.dataset.edit))));
+  document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Видалити запис?")) return;
+    try { await api("DELETE", `/api/${ENTITY}/${b.dataset.del}`); showSuccess("Запис видалено"); load(); }
+    catch (err) { showError(err); }
+  }));
+}
+
+document.getElementById("add-btn").addEventListener("click", () => openForm(null));
+document.getElementById("edit-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  try {
+    if (editingId) await api("PUT", `/api/${ENTITY}/${editingId}`, data);
+    else await api("POST", `/api/${ENTITY}`, data);
+    modal.hide(); showSuccess("Збережено"); load();
+  } catch (err) { showError(err); }
+});
+
+(async () => {
+  if (ENTITY === "products") suppliers = await api("GET", "/api/suppliers");
+  await load();
+})().catch(showError);
+</script>
+{% endblock %}
